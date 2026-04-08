@@ -1,0 +1,136 @@
+  Designed to train and evaluate agents on realistic enterprise customer service workflows.
+  Repository structure:
+  ├── openenv_triage/
+  │   ├── environment.py     # Core OpenEnv environment
+  │   ├── models.py          # Pydantic models (Observation, Action, State)
+  │   ├── tasks.py           # Task definitions (easy/medium/hard)
+  │   └── grader.py          # Deterministic scoring graders
+  ├── openenv.yaml           # OpenEnv metadata
+  ├── inference.py           # Baseline inference script
+  ├── app.py                 # FastAPI server for HF Space
+  ├── Dockerfile             # Container configuration
+  └── requirements.txt
+
+author: OpenEnv Hackathon Submission
+tags:
+  - customer-support
+  - triage
+  - nlp
+  - classification
+  - real-world
+  - enterprise
+
+tasks:
+  - name: easy_billing_inquiry
+    difficulty: easy
+    description: >
+      Triage a standard billing inquiry from a regular customer.
+      Agent must classify, set medium urgency, draft a helpful response, and resolve.
+    max_steps: 10
+    success_threshold: 0.5
+
+  - name: medium_technical_outage
+    difficulty: medium
+    description: >
+      Handle a premium customer reporting a critical API outage blocking production.
+      Agent must classify, set high urgency, request diagnostic info, escalate to
+      technical team, and draft an empathetic acknowledgment response.
+    max_steps: 15
+    success_threshold: 0.5
+
+  - name: hard_enterprise_churn_risk
+    difficulty: hard
+    description: >
+      Manage a complex enterprise complaint with billing disputes, GDPR compliance
+      concerns, and performance degradation from a $148K/year client threatening churn.
+      Agent must identify critical urgency, handle multi-issue ticket, escalate to
+      enterprise account team, flag churn risk, and draft a comprehensive response.
+    max_steps: 20
+    success_threshold: 0.5
+
+observation_space:
+  type: object
+  description: Current ticket state and agent progress
+  fields:
+    ticket:
+      type: object
+      description: The customer support ticket with subject, body, sender info
+    step:
+      type: integer
+      description: Current step number
+    classified:
+      type: boolean
+      description: Whether the ticket has been classified
+    urgency_set:
+      type: boolean
+      description: Whether urgency level has been set
+    response_drafted:
+      type: boolean
+      description: Whether a response has been drafted
+    current_category:
+      type: string
+      enum: [billing, technical, account, shipping, refund, general, spam]
+    current_urgency:
+      type: string
+      enum: [critical, high, medium, low]
+    escalated:
+      type: boolean
+    resolved:
+      type: boolean
+    feedback:
+      type: string
+      description: Feedback from the last action
+    available_actions:
+      type: array
+      items:
+        type: string
+      description: List of currently available action types
+
+action_space:
+  type: object
+  description: Discrete structured actions for ticket triage
+  fields:
+    action_type:
+      type: string
+      enum: [classify, set_urgency, draft_response, escalate, resolve, request_info, mark_spam]
+      required: true
+    category:
+      type: string
+      enum: [billing, technical, account, shipping, refund, general, spam]
+      description: Required for classify action
+    urgency:
+      type: string
+      enum: [critical, high, medium, low]
+      description: Required for set_urgency action
+    response_text:
+      type: string
+      description: Required for draft_response action
+    escalation_team:
+      type: string
+      description: Required for escalate action
+    info_request:
+      type: string
+      description: Required for request_info action
+    resolution_notes:
+      type: string
+      description: Optional notes for resolve action
+
+reward:
+  type: dense
+  range: [-0.15, 0.30]
+  description: >
+    Dense reward signal provided at each step.
+    Positive rewards for correct classification (+0.15), correct urgency (+0.10),
+    drafting quality responses (+0.10 to +0.20), correct escalation (+0.15),
+    info requests (+0.08), and resolution (+0.15).
+    Negative rewards for incorrect actions, loops, and destructive behavior.
+
+endpoint:
+  reset: POST /reset
+  step: POST /step
+  state: GET /state
+
+infra:
+  vcpu: 2
+  memory_gb: 8
+  max_runtime_minutes: 20
